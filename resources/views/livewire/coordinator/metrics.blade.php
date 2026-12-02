@@ -156,6 +156,13 @@
                 @else
                     <p class="ci-empty-copy">No hay visitas realizadas para este período.</p>
                 @endif
+                <div class="ci-insight ci-insight-category">
+                    <span class="ci-kpi-icon" aria-hidden="true"><x-promoter.icon name="calendar" /></span>
+                    <div><strong>Asertividad de la planificación</strong>
+                        <p>{{ $summary['totalRealized'] ? $summary['withinPlan'].' de '.$summary['totalRealized'].' visitas realizadas vinculadas al plan' : 'Sin visitas realizadas' }}</p>
+                    </div>
+                    <strong>{{ $pct($summary['planningAccuracy']) }}</strong>
+                </div>
                 @if($summary['totalRealized'])
                     <div class="ci-insight ci-insight-outside">
                         <span class="ci-kpi-icon" aria-hidden="true"><x-promoter.icon name="calendar" /></span>
@@ -234,6 +241,7 @@
             <li>Activos y con responsable describen el fichero actual. El filtro de promotora limita el fichero a sus asignaciones vigentes, incluidas coberturas. Con responsable cuenta asignaciones habituales a promotoras activas. Programados y visitados corresponden al período seleccionado.</li>
             <li>La cobertura cuenta establecimientos distintos. Una ubicación compartida cuenta una sola vez en el total del equipo.</li>
             <li>El cumplimiento cuenta cada actividad elegible una sola vez cuando tiene una visita realizada vinculada.</li>
+            <li>La asertividad divide las visitas realizadas vinculadas a una actividad del plan entre todas las realizadas en el mes de ejecución. Las reprogramadas conservan su vínculo y las visitas fuera de plan solo forman parte del denominador. Si no hubo visitas realizadas, el indicador no está disponible.</li>
             <li>Las distribuciones incluyen visitas repetidas y fuera del plan, según la categoría y el departamento actuales del establecimiento.</li>
             <li>GPS indica visitas realizadas con ambas coordenadas guardadas y dentro de rango. Las variaciones en puntos porcentuales (pp) se muestran entre meses cerrados con datos comparables.</li>
         </ul>

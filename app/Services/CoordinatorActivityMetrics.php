@@ -174,12 +174,17 @@ class CoordinatorActivityMetrics
         $covered = $visits->whereIn('pharmacy_id', $pharmacyIds)->pluck('pharmacy_id')->unique()->count();
         $completed = $visits->whereIn('planned_activity_id', $plans->pluck('id'))->pluck('planned_activity_id')->unique()->count();
 
+        $totalRealized = $visits->count();
+        $outsidePlan = $visits->whereNull('planned_activity_id')->count();
+        $withinPlan = $totalRealized - $outsidePlan;
+
         return [
             'scheduledEstablishments' => $pharmacyIds->count(), 'coveredEstablishments' => $covered,
             'coverage' => $this->percentage($covered, $pharmacyIds->count()),
             'scheduledVisits' => $plans->count(), 'completedPlanned' => $completed,
             'compliance' => $this->percentage($completed, $plans->count()),
-            'totalRealized' => $visits->count(), 'outsidePlan' => $visits->whereNull('planned_activity_id')->count(),
+            'totalRealized' => $totalRealized, 'outsidePlan' => $outsidePlan,
+            'withinPlan' => $withinPlan, 'planningAccuracy' => $this->percentage($withinPlan, $totalRealized),
             'visitedEstablishments' => $visits->pluck('pharmacy_id')->filter()->unique()->count(),
         ];
     }

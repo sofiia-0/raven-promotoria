@@ -10,6 +10,7 @@ use App\Models\PharmacyAssignment;
 use App\Models\PharmacyRequest;
 use App\Models\User;
 use App\Models\Visit;
+use App\Models\VisitReason;
 use App\Services\CoordinatorActivityMetrics;
 use App\Services\SchedulePlanner;
 use Carbon\CarbonImmutable;
@@ -60,10 +61,14 @@ class CoordinatorMetricsTest extends TestCase
         $this->assertSame(1, $summary['completedPlanned']);
         $this->assertSame(50.0, $summary['compliance']);
         $this->assertSame(3, $summary['totalRealized']);
+        $this->assertSame(1, $summary['withinPlan']);
+        $this->assertSame(33.3, $summary['planningAccuracy']);
+        $this->assertSame([33.3, null], array_column($summary['promoters'], 'planningAccuracy'));
         $this->assertSame([2, 1], array_column($summary['categories'], 'total'));
         $this->assertSame([100.0, 0.0], array_column($summary['promoters'], 'coverage'));
         $filtered = app(CoordinatorActivityMetrics::class)->forMonth($coordinator, 2026, 11, ['promoter' => (string) $people[1]->id]);
         $this->assertSame(0, $filtered['totalRealized']);
+        $this->assertNull($filtered['planningAccuracy']);
         Livewire::actingAs($coordinator)->test(Metrics::class)->assertSee('Evolución de seis meses')->assertSee('Cumplimiento por promotora');
     }
 
@@ -77,9 +82,52 @@ class CoordinatorMetricsTest extends TestCase
         }
         $summary = app(CoordinatorActivityMetrics::class)->forMonth($coordinator, 2026, 11, ['department' => 'León', 'category' => 'A']);
         $this->assertSame(2, $summary['totalRealized']);
+        $this->assertSame(0.0, $summary['planningAccuracy']);
         $this->assertNull($summary['coverage']);
         $this->assertNull($summary['compliance']);
         $this->assertSame(0, app(CoordinatorActivityMetrics::class)->forMonth($coordinator, 2026, 11, ['department' => 'Managua'])['totalRealized']);
+    }
+
+    public function test_accuracy_counts_realized_rescheduled_visits_in_their_execution_month(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-08 12:00:00', 'UTC'));
+        $coordinator = User::factory()->coordinator()->create();
+        $person = User::factory()->promoter()->create();
+        $pharmacy = Pharmacy::factory()->create(['department' => 'León', 'category' => 'A']);
+        PharmacyAssignment::factory()->create(['promoter_id' => $person->id, 'pharmacy_id' => $pharmacy->id]);
+        $planner = new SchedulePlanner;
+        $schedule = $planner->create($person, 2026, 11);
+        $activity = $planner->addActivity($person, $schedule->id, [
+            'scheduled_date' => '2026-11-08',
+            'activity_type' => 'VISITA',
+            'pharmacy_id' => $pharmacy->id,
+        ]);
+        $planner->submit($person, $schedule->id);
+        $reason = VisitReason::create(['name' => 'Motivo de reprogramación', 'active' => true]);
+        $this->historicalVisit($person, $pharmacy, [
+            'planned_activity_id' => $activity->id, 'attempt' => 0, 'status' => 'NO_REALIZADA',
+            'visit_reason_id' => $reason->id, 'visited_at' => '2026-11-08 12:30:00',
+        ]);
+        $planner->reschedule($person, $activity->id, '2026-11-11', $reason->id);
+        $this->historicalVisit($person, $pharmacy, [
+            'planned_activity_id' => $activity->id, 'attempt' => 1, 'visited_at' => '2026-12-01 06:00:00',
+        ]);
+
+        $service = app(CoordinatorActivityMetrics::class);
+        $november = $service->forMonth($coordinator, 2026, 11);
+        $december = $service->forMonth($coordinator, 2026, 12, ['department' => 'León', 'category' => 'A']);
+
+        $this->assertSame(0, $november['totalRealized']);
+        $this->assertNull($november['planningAccuracy']);
+        $this->assertSame(1, $december['withinPlan']);
+        $this->assertSame(1, $december['totalRealized']);
+        $this->assertSame(100.0, $december['planningAccuracy']);
+        $this->assertNull($december['compliance']);
+        Livewire::actingAs($coordinator)->test(Metrics::class)
+            ->set('month', 12)
+            ->assertSee('Asertividad de la planificación')
+            ->assertSee('1 de 1 visitas realizadas vinculadas al plan')
+            ->assertSee('100,0 %');
     }
 
     public function test_empty_metrics_show_no_percentage_and_pending_notice_uses_real_requests(): void
